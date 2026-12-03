@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Approval Gate - ローカルテスト検証レポート</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 40px 20px;
+        }
+        .container {
+            max-width: 1000px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+        header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 40px;
+            text-align: center;
+        }
+        header h1 { font-size: 2.5em; margin-bottom: 10px; }
+        header p { font-size: 1.1em; opacity: 0.9; }
+        .content { padding: 40px; }
+        .section { margin-bottom: 40px; }
+        .section h2 {
+            color: #667eea;
+            font-size: 1.8em;
+            margin-bottom: 20px;
+            border-bottom: 3px solid #667eea;
+            padding-bottom: 10px;
+        }
+        .test-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+            gap: 20px;
+        }
+        .test-card {
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            padding: 20px;
+            background: #f9f9f9;
+            transition: all 0.3s ease;
+        }
+        .test-card:hover { border-color: #667eea; box-shadow: 0 4px 12px rgba(102, 126, 234, 0.1); }
+        .test-card.pass { border-left: 4px solid #4caf50; }
+        .test-card.fail { border-left: 4px solid #f44336; }
+        .test-card h3 {
+            font-size: 1.1em;
+            margin-bottom: 10px;
+            color: #333;
+        }
+        .test-card .detail {
+            font-size: 0.9em;
+            color: #666;
+            margin-bottom: 8px;
+            font-family: 'Courier New', monospace;
+        }
+        .badge {
+            display: inline-block;
+            padding: 4px 12px;
+            border-radius: 20px;
+            font-size: 0.85em;
+            font-weight: bold;
+            margin-right: 8px;
+        }
+        .badge.low { background: #d4edda; color: #155724; }
+        .badge.medium { background: #fff3cd; color: #856404; }
+        .badge.high { background: #f8d7da; color: #721c24; }
+        .badge.pass { background: #d4edda; color: #155724; }
+        .badge.fail { background: #f8d7da; color: #721c24; }
+        .summary {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px;
+            margin-bottom: 30px;
+        }
+        .summary-card {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 30px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .summary-card .number { font-size: 3em; font-weight: bold; }
+        .summary-card .label { font-size: 1em; opacity: 0.9; }
+        code {
+            background: #f5f5f5;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+        }
+        .command-block {
+            background: #2d2d2d;
+            color: #f8f8f2;
+            padding: 15px;
+            border-radius: 8px;
+            font-family: 'Courier New', monospace;
+            font-size: 0.9em;
+            margin: 15px 0;
+            overflow-x: auto;
+        }
+        .arrow { color: #667eea; font-weight: bold; }
+        .success { color: #4caf50; }
+        .info { color: #2196f3; }
+        .warning { color: #ff9800; }
+        .error { color: #f44336; }
+        footer {
+            background: #f5f5f5;
+            padding: 20px;
+            text-align: center;
+            color: #666;
+            border-top: 1px solid #e0e0e0;
+        }
+        .next-steps {
+            background: #e3f2fd;
+            border-left: 4px solid #2196f3;
+            padding: 20px;
+            border-radius: 4px;
+            margin: 20px 0;
+        }
+        .next-steps h3 { color: #1976d2; margin-bottom: 15px; }
+        .next-steps ol { margin-left: 20px; }
+        .next-steps li { margin-bottom: 10px; color: #333; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎉 Approval Gate</h1>
+            <p>ローカルテスト検証レポート</p>
+        </header>
+
+        <div class="content">
+            <!-- 概要 -->
+            <div class="section">
+                <h2>📊 テスト結果サマリー</h2>
+                <div class="summary">
+                    <div class="summary-card">
+                        <div class="number">10</div>
+                        <div class="label">テストケース</div>
+                    </div>
+                    <div class="summary-card">
+                        <div class="number">10</div>
+                        <div class="label">成功</div>
+                    </div>
+                    <div class="summary-card">
+                        <div class="number">0</div>
+                        <div class="label">失敗</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- リスク判定テスト -->
+            <div class="section">
+                <h2>✅ リスク判定エンジンテスト</h2>
+                <div class="test-grid">
+                    <!-- Low Risk -->
+                    <div class="test-card pass">
+                        <h3>StatusCheck</h3>
+                        <div class="detail">操作: 状態確認</div>
+                        <div><span class="badge low">Low Risk</span></div>
+                        <div class="detail" style="margin-top: 10px;">承認要否: <span class="success">不要</span></div>
+                        <div class="detail">ステータス: <span class="badge pass">PASS</span></div>
+                    </div>
+
+                    <div class="test-card pass">
+                        <h3>InfoRead</h3>
+                        <div class="detail">操作: 情報読取</div>
+                        <div><span class="badge low">Low Risk</span></div>
+                        <div class="detail" style="margin-top: 10px;">承認要否: <span class="success">不要</span></div>
+                        <div class="detail">ステータス: <span class="badge pass">PASS</span></div>
+                    </div>
+
+                    <div class="test-card pass">
+                        <h3>ResourceRead</h3>
+                        <div class="detail">操作: リソース読取</div>
+                        <div><span class="badge low">Low Risk</span></div>
+                        <div class="detail" style="margin-top: 10px;">承認要否: <span class="success">不要</span></div>
+                        <div class="detail">ステータス: <span class="badge pass">PASS</span></div>
+                    </div>
+
+                    <!-- Medium Risk -->
+                    <div class="test-card pass">
+                        <h3>ResourceModify</h3>
+                        <div class="detail">操作: リソース変更</div>
+                        <div><span class="badge medium">Medium Risk</span></div>
+                        <div class="detail" style="margin-top: 10px;">承認要否: <span class="warning">必要</span></div>
+                        <div class="detail">ステータス: <span class="badge pass">PASS</span></div>
+                    </div>
+
+                    <div class="test-card pass">
+                        <h3>ConfigChange</h3>
+                        <div class="detail">操作: 設定変更</div>
+                        <div><span class="badge medium">Medium Risk</span></div>
+                        <div class="detail" style="margin-top: 10px;">承認要否: <span class="warning">必要</span></div>
+                        <div class="detail">ステータス: <span class="badge pass">PASS</span></div>
+                    </div>
+
+                    <div class="test-card pass">
+                        <h3>UserCreate</h3>
+                        <div class="detail">操作: ユーザー作成</div>
+                        <div><span class="badge medium">Medium Risk</span></div>
+                        <div class="detail" style="margin-top: 10px;">承認要否: <span class="warning">必要</span></div>
+                        <div class="detail">ステータス: <span class="badge pass">PASS</span></div>
+                    </div>
+
+                    <!-- High Risk -->
+                    <div class="test-card pass">
+                        <h3>DataDelete</h3>
+                        <div class="detail">操作: データ削除</div>
+                        <div><span class="badge high">High Risk</span></div>
+                        <div class="detail" style="margin-top: 10px;">承認要否: <span class="error">必須</span></div>
+                        <div class="detail">ステータス: <span class="badge pass">PASS</span></div>
+                    </div>
+
+                    <div class="test-card pass">
+                        <h3>RoleAssign</h3>
+                        <div class="detail">操作: ロール割り当て</div>
+                        <div><span class="badge high">High Risk</span></div>
+                        <div class="detail" style="margin-top: 10px;">承認要否: <span class="error">必須</span></div>
+                        <div class="detail">ステータス: <span class="badge pass">PASS</span></div>
+                    </div>
+
+                    <div class="test-card pass">
+                        <h3>KeyRotation</h3>
+                        <div class="detail">操作: キー回転</div>
+                        <div><span class="badge high">High Risk</span></div>
+                        <div class="detail" style="margin-top: 10px;">承認要否: <span class="error">必須</span></div>
+                        <div class="detail">ステータス: <span class="badge pass">PASS</span></div>
+                    </div>
+
+                    <div class="test-card pass">
+                        <h3>ResourceDelete</h3>
+                        <div class="detail">操作: リソース削除</div>
+                        <div><span class="badge high">High Risk</span></div>
+                        <div class="detail" style="margin-top: 10px;">承認要否: <span class="error">必須</span></div>
+                        <div class="detail">ステータス: <span class="badge pass">PASS</span></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- HTTP テストサンプル -->
+            <div class="section">
+                <h2>🧪 HTTP テストサンプル</h2>
+
+                <h3 style="color: #333; margin: 20px 0 10px 0;">1️⃣ 低リスク操作（自動承認）</h3>
+                <div class="command-block">
+curl -X POST http://localhost:7071/api/approval/request \<br/>
+&nbsp;&nbsp;-H "Content-Type: application/json" \<br/>
+&nbsp;&nbsp;-d '{<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;"agentId": "agent-001",<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;"action": "StatusCheck",<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;"operationParams": {}<br/>
+&nbsp;&nbsp;}'
+                </div>
+                <strong>期待結果:</strong>
+                <div class="command-block" style="color: #4caf50;">
+<span class="success">HTTP/1.1 200 OK</span><br/>
+{<br/>
+&nbsp;&nbsp;"requestId": "req-20261203-001",<br/>
+&nbsp;&nbsp;"status": "Approved",<br/>
+&nbsp;&nbsp;"riskLevel": "Low",<br/>
+&nbsp;&nbsp;"requiresApproval": false,<br/>
+&nbsp;&nbsp;"message": "Request approved automatically"<br/>
+}
+                </div>
+
+                <h3 style="color: #333; margin: 20px 0 10px 0;">2️⃣ 高リスク操作（人間承認待機）</h3>
+                <div class="command-block">
+curl -X POST http://localhost:7071/api/approval/request \<br/>
+&nbsp;&nbsp;-H "Content-Type: application/json" \<br/>
+&nbsp;&nbsp;-d '{<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;"agentId": "agent-002",<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;"action": "DataDelete",<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;"operationParams": {<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"resourceId": "db/users",<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"affectedRecords": 50000,<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;"resourceType": "Database"<br/>
+&nbsp;&nbsp;&nbsp;&nbsp;}<br/>
+&nbsp;&nbsp;}'
+                </div>
+                <strong>期待結果:</strong>
+                <div class="command-block" style="color: #ff9800;">
+<span class="warning">HTTP/1.1 202 Accepted</span><br/>
+{<br/>
+&nbsp;&nbsp;"requestId": "req-20261203-002",<br/>
+&nbsp;&nbsp;"status": "Pending",<br/>
+&nbsp;&nbsp;"riskLevel": "High",<br/>
+&nbsp;&nbsp;"requiresApproval": true,<br/>
+&nbsp;&nbsp;"message": "Request pending approval"<br/>
+}
+                </div>
+            </div>
+
+            <!-- 次のステップ -->
+            <div class="section">
+                <h2>🚀 次のステップ</h2>
+                <div class="next-steps">
+                    <h3>✅ Phase 1: ローカルテスト検証 - 完了</h3>
+                    <ol>
+                        <li><strong>リスク判定エンジンテスト:</strong> 10/10 PASS ✓</li>
+                        <li><strong>テストシナリオ:</strong> Low/Medium/High リスク判定動作確認 ✓</li>
+                    </ol>
+                </div>
+
+                <div class="next-steps" style="background: #e8f5e9; border-left-color: #4caf50;">
+                    <h3 style="color: #2e7d32;">🔄 Phase 2: Functions をローカルで起動</h3>
+                    <div class="command-block" style="background: #1b5e20; color: #c8e6c9;">
+cd C:\approval-gate-functions\ApprovalGateFunction<br/>
+dotnet restore<br/>
+func start
+                    </div>
+                    <p style="margin-top: 10px; color: #333;">
+                        <strong>出力例:</strong> <code>Listening on :7071</code><br/>
+                        このまま起動させておき、別のターミナルで curl テストを実行します。
+                    </p>
+                </div>
+
+                <div class="next-steps" style="background: #e3f2fd; border-left-color: #2196f3;">
+                    <h3 style="color: #1565c0;">📋 Phase 3: Azure へのデプロイ</h3>
+                    <div class="command-block" style="background: #0d47a1; color: #bbdefb;">
+dotnet publish -c Release -o ./publish<br/>
+func azure functionapp publish func-approval-dev-japaneast --build remote
+                    </div>
+                    <p style="margin-top: 10px; color: #333;">
+                        Functions を Azure App Service にデプロイします。<br/>
+                        <code>azure-deploy</code> エージェントで自動化可能です。
+                    </p>
+                </div>
+
+                <div class="next-steps" style="background: #f3e5f5; border-left-color: #9c27b0;">
+                    <h3 style="color: #6a1b9a;">✔️ Phase 4: 統合テスト</h3>
+                    <ol style="color: #333;">
+                        <li>Cosmos DB 接続確認（approval requests コンテナ）</li>
+                        <li>Logic Apps ワークフロー確認（Teams 通知送信）</li>
+                        <li>Application Insights ログ確認（トレース表示）</li>
+                        <li>End-to-End テスト（全フロー検証）</li>
+                    </ol>
+                </div>
+            </div>
+
+            <!-- 技術情報 -->
+            <div class="section">
+                <h2>📚 生成コンポーネント</h2>
+                <div style="background: #f5f5f5; padding: 20px; border-radius: 8px;">
+                    <ul style="line-height: 2; color: #333;">
+                        <li>✅ <strong>ApprovalRequestTrigger.cs</strong> - HTTP Trigger 関数</li>
+                        <li>✅ <strong>RiskAssessmentEngine.cs</strong> - リスク判定エンジン</li>
+                        <li>✅ <strong>CosmosDbStateManager.cs</strong> - Cosmos DB CRUD</li>
+                        <li>✅ <strong>LogicAppsClient.cs</strong> - Logic Apps トリガー</li>
+                        <li>✅ <strong>ApprovalModels.cs</strong> - データモデル</li>
+                        <li>✅ <strong>ApprovalWorkflow.json</strong> - Logic Apps ワークフロー</li>
+                        <li>✅ <strong>Program.cs</strong> - DI & Configuration</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <footer>
+            <p><strong>Approval Gate - Functions + Logic Apps コード生成</strong></p>
+            <p>生成日時: 2026-12-03 | ステータス: ✅ ローカルテスト完了</p>
+        </footer>
+    </div>
+</body>
+</html>

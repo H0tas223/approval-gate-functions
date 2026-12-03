@@ -1,0 +1,42 @@
+# Build results
+bin/
+obj/
+publish/
+.vs/
+.vscode/
+
+# Azure Functions
+local.settings.json
+.env.local
+.env.*.local
+
+# IDE
+*.swp
+*.swo
+*~
+.idea/
+*.sublime-project
+*.sublime-workspace
+.DS_Store
+
+# Logs
+*.log
+Logs/
+
+# Test coverage
+coverage/
+*.trx
+
+# NuGet
+*.nupkg
+*.snupkg
+.nuget/
+
+# User-specific files
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+
+# Azure
+.azure/

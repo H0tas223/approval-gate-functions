@@ -1,0 +1,161 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "When_a_HTTP_request_is_received": {
+        "type": "Request",
+        "kind": "Http",
+        "inputs": {
+          "schema": {
+            "type": "object",
+            "properties": {
+              "requestId": {
+                "type": "string",
+                "description": "Unique request identifier"
+              },
+              "agentId": {
+                "type": "string",
+                "description": "ID of the requesting agent"
+              },
+              "action": {
+                "type": "string",
+                "description": "Operation to be performed"
+              },
+              "riskLevel": {
+                "type": "string",
+                "enum": [
+                  "Low",
+                  "Medium",
+                  "High"
+                ],
+                "description": "Risk level (Low/Medium/High)"
+              },
+              "approverGroup": {
+                "type": "string",
+                "description": "Group of approvers"
+              },
+              "createdAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "expiresAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "requestId",
+              "agentId",
+              "action",
+              "riskLevel",
+              "approverGroup"
+            ]
+          }
+        }
+      }
+    },
+    "actions": {
+      "Check_Risk_Level": {
+        "runAfter": {},
+        "type": "Switch",
+        "expression": "@triggerBody()['riskLevel']",
+        "cases": {
+          "Low_Risk": {
+            "case": "Low",
+            "actions": {
+              "Auto_Approve_Low_Risk": {
+                "runAfter": {},
+                "type": "Response",
+                "inputs": {
+                  "statusCode": 200,
+                  "body": {
+                    "requestId": "@triggerBody()['requestId']",
+                    "status": "Approved",
+                    "approver": "System",
+                    "approvedAt": "@utcNow()",
+                    "reason": "Low risk operation - auto approved"
+                  }
+                }
+              }
+            }
+          },
+          "High_Risk": {
+            "case": "High",
+            "actions": {
+              "Send_Teams_Notification": {
+                "runAfter": {},
+                "type": "ApiConnection",
+                "inputs": {
+                  "host": {
+                    "connection": {
+                      "name": "teams"
+                    }
+                  },
+                  "method": "post",
+                  "path": "/v1.0/teams/batch",
+                  "body": {
+                    "message": {
+                      "subject": "⚠️ HIGH-RISK Approval Request",
+                      "importance": "high",
+                      "body": {
+                        "contentType": "html",
+                        "content": "<h3>Approval Required</h3><p><strong>Request ID:</strong> @{triggerBody()['requestId']}</p><p><strong>Agent:</strong> @{triggerBody()['agentId']}</p><p><strong>Action:</strong> @{triggerBody()['action']}</p><p><strong>Risk Level:</strong> @{triggerBody()['riskLevel']}</p><p>Please review and approve or reject this request within 24 hours.</p>"
+                      }
+                    },
+                    "receipients": "@{split(variables('approvers'), ';')}"
+                  }
+                }
+              },
+              "Wait_for_Approval": {
+                "runAfter": [
+                  "Send_Teams_Notification"
+                ],
+                "type": "Wait",
+                "inputs": {
+                  "interval": {
+                    "count": 24,
+                    "unit": "Hour"
+                  }
+                }
+              },
+              "Return_Pending_Response": {
+                "runAfter": [
+                  "Wait_for_Approval"
+                ],
+                "type": "Response",
+                "inputs": {
+                  "statusCode": 202,
+                  "body": {
+                    "requestId": "@triggerBody()['requestId']",
+                    "status": "PendingApproval",
+                    "message": "Request is pending human approval",
+                    "expiresAt": "@triggerBody()['expiresAt']"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "default": {
+          "actions": {
+            "Medium_Risk_Auto_Approve": {
+              "runAfter": {},
+              "type": "Response",
+              "inputs": {
+                "statusCode": 200,
+                "body": {
+                  "requestId": "@triggerBody()['requestId']",
+                  "status": "Approved",
+                  "approver": "System",
+                  "approvedAt": "@utcNow()",
+                  "reason": "Medium risk - auto approved with monitoring"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
