@@ -29,7 +29,8 @@ namespace ApprovalGateFunction.Functions
 
         [Function("ApprovalRequest")]
         public async Task<HttpResponseData> Run(
-            [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "approval/request")]
+            // APIM 経由のみを想定（APIM が専用の Function キーを付与する）
+            [HttpTrigger(AuthorizationLevel.Function, "post", Route = "approval/request")]
             HttpRequestData req,
             FunctionContext context)
         {
