@@ -20,7 +20,18 @@ namespace ApprovalGateFunction.Models
         
         public Dictionary<string, object> OperationParams { get; set; } = new();
         
-        public string Status { get; set; } = "Pending";  // Pending | Approved | Rejected | Expired
+        public string Status { get; set; } = "Pending";  // Pending | Approved | Rejected | Expired | Executing | Executed | ExecutionFailed
+
+        // 受付時の action + operationParams のハッシュ（実行時に再計算して照合）
+        public string ParamsHash { get; set; } = string.Empty;
+
+        public DateTime? ExecutedAt { get; set; }
+
+        public Dictionary<string, object>? ExecutionResult { get; set; }
+
+        // 楽観的同時実行制御用（Cosmos の応答ヘッダーから設定。ドキュメントには保存しない）
+        [Newtonsoft.Json.JsonIgnore]
+        public string? ETag { get; set; }
         
         public string ApproverGroup { get; set; } = string.Empty;
         
@@ -42,7 +53,7 @@ namespace ApprovalGateFunction.Models
     {
         public DateTime Timestamp { get; set; }
         
-        public string Action { get; set; } = string.Empty;  // Created | Approved | Rejected | Expired
+        public string Action { get; set; } = string.Empty;  // Created | Approved | Rejected | Expired | Executing | Executed | ExecutionFailed
         
         public string Detail { get; set; } = string.Empty;
     }
