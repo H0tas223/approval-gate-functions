@@ -38,7 +38,7 @@ namespace ApprovalGateFunction.Functions
             try
             {
                 // リクエストボディをパース
-                var requestBody = await req.ReadAsAsync<ApprovalRequestDto>();
+                var requestBody = await req.ReadFromJsonAsync<ApprovalRequestDto>();
                 if (requestBody == null)
                 {
                     return req.CreateResponse(HttpStatusCode.BadRequest);
@@ -85,7 +85,7 @@ namespace ApprovalGateFunction.Functions
                 }
 
                 // レスポンス作成
-                var response = req.CreateResponse(HttpStatusCode.Accepted);
+                var response = req.CreateResponse();
                 await response.WriteAsJsonAsync(new
                 {
                     requestId = approvalRequest.RequestId,
@@ -95,15 +95,15 @@ namespace ApprovalGateFunction.Functions
                     message = assessment.RequiresApproval 
                         ? "Request pending approval" 
                         : "Request approved automatically"
-                });
+                }, HttpStatusCode.Accepted);
 
                 return response;
             }
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error processing approval request");
-                var response = req.CreateResponse(HttpStatusCode.InternalServerError);
-                await response.WriteAsJsonAsync(new { error = ex.Message });
+                var response = req.CreateResponse();
+                await response.WriteAsJsonAsync(new { error = ex.Message }, HttpStatusCode.InternalServerError);
                 return response;
             }
         }
