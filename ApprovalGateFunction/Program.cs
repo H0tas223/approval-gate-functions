@@ -1,8 +1,11 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using ApprovalGateFunction.Services;
-using ApprovalGateFunction.Configurations;
-using Microsoft.ApplicationInsights.WorkerService;
+using Polly;
+using Polly.Extensions.Http;
+using Microsoft.Azure.Functions.Worker;
+using Microsoft.Azure.Cosmos;
+using Azure.Identity;
 
 var host = new HostBuilder()
     .ConfigureFunctionsWorkerDefaults()
@@ -13,14 +16,23 @@ var host = new HostBuilder()
         services.ConfigureFunctionsApplicationInsights();
 
         // Cosmos DB
+        // Azure: COSMOSDB_ENDPOINT + Managed Identity / Local: COSMOSDB_CONNECTION_STRING
         services.AddSingleton<ICosmosDbStateManager>(provider =>
-            new CosmosDbStateManager(
-                connectionString: Environment.GetEnvironmentVariable("COSMOSDB_CONNECTION_STRING") 
-                    ?? "AccountEndpoint=https://cosmos-approval-dev.documents.azure.com:443/;AccountKey=...;",
-                databaseId: "ApprovalGateDB",
-                containerId: "ApprovalRequests"
-            )
-        );
+        {
+            var connectionString = Environment.GetEnvironmentVariable("COSMOSDB_CONNECTION_STRING");
+            var options = new CosmosClientOptions
+            {
+                SerializerOptions = new CosmosSerializationOptions { PropertyNamingPolicy = CosmosPropertyNamingPolicy.CamelCase }
+            };
+            var client = !string.IsNullOrEmpty(connectionString)
+                ? new CosmosClient(connectionString, options)
+                : new CosmosClient(
+                    Environment.GetEnvironmentVariable("COSMOSDB_ENDPOINT")
+                        ?? throw new InvalidOperationException("COSMOSDB_ENDPOINT or COSMOSDB_CONNECTION_STRING must be set."),
+                    new DefaultAzureCredential(),
+                    options);
+            return new CosmosDbStateManager(client, databaseId: "ApprovalGateDB", containerId: "ApprovalRequests");
+        });
 
         // Risk Assessment Engine
         services.AddSingleton<IRiskAssessmentEngine, RiskAssessmentEngine>();

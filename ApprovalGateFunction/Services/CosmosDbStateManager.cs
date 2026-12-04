@@ -22,9 +22,9 @@ namespace ApprovalGateFunction.Services
         private readonly Container _container;
         private readonly ILogger<CosmosDbStateManager>? _logger;
 
-        public CosmosDbStateManager(string connectionString, string databaseId, string containerId)
+        public CosmosDbStateManager(CosmosClient client, string databaseId, string containerId)
         {
-            _client = new CosmosClient(connectionString);
+            _client = client;
             var database = _client.GetDatabase(databaseId);
             _container = database.GetContainer(containerId);
         }
