@@ -6,6 +6,10 @@ namespace ApprovalGateFunction.Models
     /// </summary>
     public class ApprovalRequest
     {
+        // Cosmos DB 必須の "id" と一意キー "/requestId" の両方に同じ値を出力
+        [Newtonsoft.Json.JsonProperty("id")]
+        public string Id { get => RequestId; set => RequestId = value; }
+
         public string RequestId { get; set; } = string.Empty;
         
         public string AgentId { get; set; } = string.Empty;
