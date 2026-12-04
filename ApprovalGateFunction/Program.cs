@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
 using ApprovalGateFunction.Services;
+using ApprovalGateFunction.Executors;
 using Polly;
 using Polly.Extensions.Http;
 using Microsoft.Azure.Functions.Worker;
@@ -17,22 +18,35 @@ var host = new HostBuilder()
 
         // Cosmos DB
         // Azure: COSMOSDB_ENDPOINT + Managed Identity / Local: COSMOSDB_CONNECTION_STRING
-        services.AddSingleton<ICosmosDbStateManager>(provider =>
+        services.AddSingleton(provider =>
         {
             var connectionString = Environment.GetEnvironmentVariable("COSMOSDB_CONNECTION_STRING");
             var options = new CosmosClientOptions
             {
                 SerializerOptions = new CosmosSerializationOptions { PropertyNamingPolicy = CosmosPropertyNamingPolicy.CamelCase }
             };
-            var client = !string.IsNullOrEmpty(connectionString)
+            return !string.IsNullOrEmpty(connectionString)
                 ? new CosmosClient(connectionString, options)
                 : new CosmosClient(
                     Environment.GetEnvironmentVariable("COSMOSDB_ENDPOINT")
                         ?? throw new InvalidOperationException("COSMOSDB_ENDPOINT or COSMOSDB_CONNECTION_STRING must be set."),
                     new DefaultAzureCredential(),
                     options);
-            return new CosmosDbStateManager(client, databaseId: "ApprovalGateDB", containerId: "ApprovalRequests");
         });
+        services.AddSingleton<ICosmosDbStateManager>(provider =>
+            new CosmosDbStateManager(provider.GetRequiredService<CosmosClient>(), databaseId: "ApprovalGateDB", containerId: "ApprovalRequests"));
+
+        // 実行制御: 実行キューと操作ごとの実行処理（登録された action だけを受け付ける）
+        services.AddSingleton<IExecutionQueue>(_ =>
+            new ExecutionQueue(Environment.GetEnvironmentVariable("AzureWebJobsStorage")
+                ?? throw new InvalidOperationException("AzureWebJobsStorage must be set.")));
+        services.AddSingleton(provider =>
+            new TargetDataContainers(
+                provider.GetRequiredService<CosmosClient>(),
+                databaseId: "ApprovalGateDB",
+                allowedContainers: Environment.GetEnvironmentVariable("EXECUTOR_ALLOWED_CONTAINERS")));
+        services.AddSingleton<IActionExecutor, InfoReadExecutor>();
+        services.AddSingleton<IActionExecutor, DataDeleteExecutor>();
 
         // Risk Assessment Engine
         services.AddSingleton<IRiskAssessmentEngine, RiskAssessmentEngine>();

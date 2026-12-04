@@ -13,6 +13,8 @@ namespace ApprovalGateFunction.Services
         Task SaveApprovalRequestAsync(ApprovalRequest request);
         Task<ApprovalRequest?> GetApprovalRequestAsync(string requestId, string agentId);
         Task UpdateApprovalRequestAsync(string requestId, string agentId, ApprovalRequest request);
+        /// <summary>request.ETag が一致する場合のみ置換する。他の処理が先に更新していた場合は false</summary>
+        Task<bool> TryReplaceApprovalRequestAsync(ApprovalRequest request);
         Task DeleteApprovalRequestAsync(string requestId, string agentId);
     }
 
@@ -64,6 +66,7 @@ namespace ApprovalGateFunction.Services
                     partitionKey: new PartitionKey(agentId)
                 );
 
+                response.Resource.ETag = response.ETag;
                 return response.Resource;
             }
             catch (CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
@@ -75,6 +78,24 @@ namespace ApprovalGateFunction.Services
             {
                 _logger?.LogError(ex, $"Error retrieving approval request: {requestId}");
                 throw;
+            }
+        }
+
+        public async Task<bool> TryReplaceApprovalRequestAsync(ApprovalRequest request)
+        {
+            try
+            {
+                var response = await _container.ReplaceItemAsync(
+                    item: request,
+                    id: request.RequestId,
+                    partitionKey: new PartitionKey(request.AgentId),
+                    requestOptions: new ItemRequestOptions { IfMatchEtag = request.ETag });
+                request.ETag = response.ETag;
+                return true;
+            }
+            catch (CosmosException ex) when (ex.StatusCode == System.Net.HttpStatusCode.PreconditionFailed)
+            {
+                return false;
             }
         }
 

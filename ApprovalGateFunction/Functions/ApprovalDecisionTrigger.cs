@@ -18,11 +18,13 @@ namespace ApprovalGateFunction.Functions
         };
 
         private readonly ICosmosDbStateManager _stateManager;
+        private readonly IExecutionQueue _executionQueue;
         private readonly ILogger<ApprovalDecisionTrigger> _logger;
 
-        public ApprovalDecisionTrigger(ICosmosDbStateManager stateManager, ILogger<ApprovalDecisionTrigger> logger)
+        public ApprovalDecisionTrigger(ICosmosDbStateManager stateManager, IExecutionQueue executionQueue, ILogger<ApprovalDecisionTrigger> logger)
         {
             _stateManager = stateManager;
+            _executionQueue = executionQueue;
             _logger = logger;
         }
 
@@ -64,9 +66,20 @@ namespace ApprovalGateFunction.Functions
                 Detail = $"By: {dto.Approver ?? "N/A"} | Comment: {dto.Comment ?? ""}"
             });
 
-            await _stateManager.UpdateApprovalRequestAsync(request.RequestId, request.AgentId, request);
+            // 同時に別の応答（期限切れ等）が確定していた場合は上書きしない
+            if (!await _stateManager.TryReplaceApprovalRequestAsync(request))
+            {
+                return await JsonAsync(req, HttpStatusCode.Conflict,
+                    new { error = "Request was updated concurrently", requestId = request.RequestId });
+            }
             _logger.LogInformation("Approval request {RequestId} finalized as {Decision} by {Approver}",
                 request.RequestId, decision, dto.Approver);
+
+            // 承認された操作はゲートが代理実行する
+            if (decision == "Approved")
+            {
+                await _executionQueue.EnqueueAsync(request.RequestId, request.AgentId);
+            }
 
             return await JsonAsync(req, HttpStatusCode.OK,
                 new { requestId = request.RequestId, status = request.Status, approver = request.ApproverEmail });

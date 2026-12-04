@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using System.Net;
 using ApprovalGateFunction.Services;
 using ApprovalGateFunction.Models;
+using ApprovalGateFunction.Executors;
 using System.Text.Json;
 
 namespace ApprovalGateFunction.Functions
@@ -13,17 +14,23 @@ namespace ApprovalGateFunction.Functions
         private readonly IRiskAssessmentEngine _riskAssessment;
         private readonly ICosmosDbStateManager _stateManager;
         private readonly ILogicAppsClient _logicAppsClient;
+        private readonly IExecutionQueue _executionQueue;
+        private readonly Dictionary<string, IActionExecutor> _executors;
         private readonly ILogger<ApprovalRequestTrigger> _logger;
 
         public ApprovalRequestTrigger(
             IRiskAssessmentEngine riskAssessment,
             ICosmosDbStateManager stateManager,
             ILogicAppsClient logicAppsClient,
+            IExecutionQueue executionQueue,
+            IEnumerable<IActionExecutor> executors,
             ILogger<ApprovalRequestTrigger> logger)
         {
             _riskAssessment = riskAssessment;
             _stateManager = stateManager;
             _logicAppsClient = logicAppsClient;
+            _executionQueue = executionQueue;
+            _executors = executors.ToDictionary(e => e.Action, StringComparer.Ordinal);
             _logger = logger;
         }
 
@@ -40,15 +47,28 @@ namespace ApprovalGateFunction.Functions
             {
                 // リクエストボディをパース
                 var requestBody = await req.ReadFromJsonAsync<ApprovalRequestDto>();
-                if (requestBody == null)
+                if (requestBody == null || string.IsNullOrEmpty(requestBody.AgentId) || string.IsNullOrEmpty(requestBody.Action))
                 {
-                    return req.CreateResponse(HttpStatusCode.BadRequest);
+                    return await ErrorAsync(req, HttpStatusCode.BadRequest, "agentId and action are required");
+                }
+
+                // 許可リスト: 実行処理（Executor）が登録された操作だけを受け付ける
+                if (!_executors.TryGetValue(requestBody.Action, out var executor))
+                {
+                    return await ErrorAsync(req, HttpStatusCode.BadRequest, $"Action is not allowed: {requestBody.Action}");
+                }
+
+                var operationParams = OperationParams.Normalize(requestBody.OperationParams);
+                var validationError = executor.Validate(operationParams);
+                if (validationError != null)
+                {
+                    return await ErrorAsync(req, HttpStatusCode.BadRequest, validationError);
                 }
 
                 // リスク判定
                 var assessment = await _riskAssessment.EvaluateAsync(
                     requestBody.Action,
-                    requestBody.OperationParams
+                    operationParams
                 );
 
                 // 承認要求ドキュメント作成
@@ -58,7 +78,8 @@ namespace ApprovalGateFunction.Functions
                     AgentId = requestBody.AgentId,
                     Action = requestBody.Action,
                     RiskLevel = assessment.RiskLevel,
-                    OperationParams = requestBody.OperationParams,
+                    ParamsHash = OperationParams.ComputeHash(requestBody.Action, operationParams),
+                    OperationParams = operationParams,
                     Status = assessment.RequiresApproval ? "Pending" : "Approved",
                     CreatedAt = DateTime.UtcNow,
                     ExpiresAt = DateTime.UtcNow.AddDays(1),
@@ -78,11 +99,16 @@ namespace ApprovalGateFunction.Functions
                 await _stateManager.SaveApprovalRequestAsync(approvalRequest);
                 _logger.LogInformation($"Approval request saved: {approvalRequest.RequestId}");
 
-                // 高リスク → Logic Apps トリガー
+                // 承認が必要 → Logic Apps（Teams 承認）、不要（Low）→ そのまま実行キューへ
                 if (assessment.RequiresApproval)
                 {
                     await _logicAppsClient.TriggerApprovalWorkflowAsync(approvalRequest);
                     _logger.LogInformation($"Approval workflow triggered for request: {approvalRequest.RequestId}");
+                }
+                else
+                {
+                    await _executionQueue.EnqueueAsync(approvalRequest.RequestId, approvalRequest.AgentId);
+                    _logger.LogInformation($"Auto-approved request queued for execution: {approvalRequest.RequestId}");
                 }
 
                 // レスポンス作成
@@ -94,8 +120,9 @@ namespace ApprovalGateFunction.Functions
                     riskLevel = approvalRequest.RiskLevel,
                     requiresApproval = assessment.RequiresApproval,
                     message = assessment.RequiresApproval 
-                        ? "Request pending approval" 
-                        : "Request approved automatically"
+                        ? "Request pending approval. The gate will execute the operation after approval."
+                        : "Request approved automatically and queued for execution.",
+                    statusPath = $"/approval/status/{approvalRequest.RequestId}?agentId={Uri.EscapeDataString(approvalRequest.AgentId)}"
                 }, HttpStatusCode.Accepted);
 
                 return response;
@@ -103,10 +130,15 @@ namespace ApprovalGateFunction.Functions
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Error processing approval request");
-                var response = req.CreateResponse();
-                await response.WriteAsJsonAsync(new { error = ex.Message }, HttpStatusCode.InternalServerError);
-                return response;
+                return await ErrorAsync(req, HttpStatusCode.InternalServerError, ex.Message);
             }
+        }
+
+        private static async Task<HttpResponseData> ErrorAsync(HttpRequestData req, HttpStatusCode status, string message)
+        {
+            var response = req.CreateResponse();
+            await response.WriteAsJsonAsync(new { error = message }, status);
+            return response;
         }
 
         private string GetApproverGroup(string riskLevel) =>
