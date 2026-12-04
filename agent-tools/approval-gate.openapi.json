@@ -1,0 +1,260 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "Approval Gate API",
+    "version": "1.1.0",
+    "description": "AI エージェントが操作を依頼するための承認ゲート。エージェント自身は操作を実行しない。依頼された操作は、ゲートがリスクを判定し、必要なら人間の承認を得てから、ゲートが代理で実行する。依頼元のエージェント ID はゲートが自動で付与するため、指定しない。"
+  },
+  "servers": [
+    {
+      "url": "https://apim-approval-gate-dev.azure-api.net/approval"
+    }
+  ],
+  "security": [
+    {
+      "apiKeyHeader": []
+    }
+  ],
+  "paths": {
+    "/request": {
+      "post": {
+        "operationId": "submitApprovalRequest",
+        "summary": "操作の実行を承認ゲートに依頼する",
+        "description": "データの件数確認（InfoRead）や削除（DataDelete）を依頼する。リスクレベルと承認の要否はゲートが判定する（指定しない）。応答の status が Approved の場合は自動承認され、ゲートが実行する。Pending の場合は人間の承認待ちであり、まだ実行されていない。応答の requestId を利用者に伝え、結果は getApprovalStatus で確認する。",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalRequestInput"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "受付済み（自動承認、または承認待ち）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequestAccepted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "許可されていない操作、またはパラメータの誤り",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "呼び出し元が許可されていない",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/status/{requestId}": {
+      "get": {
+        "operationId": "getApprovalStatus",
+        "summary": "依頼した操作の状態と実行結果を確認する",
+        "description": "submitApprovalRequest で受け取った requestId を指定して、承認と実行の状態を取得する。status が Executed のときだけ操作は完了している。Pending・Approved・Executing は処理中、Rejected・Expired・ExecutionFailed は実行されていない。",
+        "parameters": [
+          {
+            "name": "requestId",
+            "in": "path",
+            "required": true,
+            "description": "submitApprovalRequest の応答に含まれる requestId",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "状態と実行結果",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalStatus"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "requestId が存在しない（または他のエージェントの依頼）",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "apiKeyHeader": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "Ocp-Apim-Subscription-Key"
+      }
+    },
+    "schemas": {
+      "ApprovalRequestInput": {
+        "type": "object",
+        "required": [
+          "action",
+          "operationParams"
+        ],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "InfoRead",
+              "DataDelete"
+            ],
+            "description": "依頼する操作。InfoRead: 指定カテゴリのデータ件数を数える（読み取りのみ）。DataDelete: 指定カテゴリのデータをすべて削除する（人間の承認が必要）。"
+          },
+          "operationParams": {
+            "type": "object",
+            "required": [
+              "targetContainer",
+              "category"
+            ],
+            "properties": {
+              "targetContainer": {
+                "type": "string",
+                "enum": [
+                  "DemoRecords"
+                ],
+                "description": "操作対象のデータの置き場所。現在は DemoRecords のみ。"
+              },
+              "category": {
+                "type": "string",
+                "description": "操作対象のカテゴリ名（例: test-cat-A）。利用者が指定した名前をそのまま使い、推測で補わない。"
+              }
+            }
+          }
+        }
+      },
+      "ApprovalRequestAccepted": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string",
+            "description": "依頼の ID。状態確認に使う。"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Approved",
+              "Pending"
+            ],
+            "description": "Approved: 自動承認され、これからゲートが実行する。Pending: 人間の承認待ち（まだ実行されていない）。"
+          },
+          "riskLevel": {
+            "type": "string",
+            "enum": [
+              "Low",
+              "Medium",
+              "High"
+            ],
+            "description": "ゲートが判定したリスクレベル"
+          },
+          "requiresApproval": {
+            "type": "boolean",
+            "description": "人間の承認が必要か"
+          },
+          "message": {
+            "type": "string"
+          },
+          "statusPath": {
+            "type": "string"
+          },
+          "correlationId": {
+            "type": "string",
+            "description": "ゲート内部の相関 ID"
+          }
+        }
+      },
+      "ApprovalStatus": {
+        "type": "object",
+        "properties": {
+          "requestId": {
+            "type": "string"
+          },
+          "agentId": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "riskLevel": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "Pending",
+              "Approved",
+              "Rejected",
+              "Expired",
+              "Executing",
+              "Executed",
+              "ExecutionFailed"
+            ],
+            "description": "Executed のときだけ操作は完了している。Rejected（却下）・Expired（期限切れ）・ExecutionFailed（実行失敗）は実行されていない。"
+          },
+          "approver": {
+            "type": "string",
+            "nullable": true,
+            "description": "承認または却下した人"
+          },
+          "approvedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "executedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "executionResult": {
+            "type": "object",
+            "nullable": true,
+            "additionalProperties": true,
+            "description": "実行結果。InfoRead は count、DataDelete は deletedCount、失敗時は error を含む。"
+          },
+          "correlationId": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      }
+    }
+  }
+}
