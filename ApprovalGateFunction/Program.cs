@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ApprovalGateFunction.Services;
 using ApprovalGateFunction.Executors;
 using Polly;
@@ -69,6 +70,21 @@ var host = new HostBuilder()
             {
                 builder.AddPolicyHandler(GetRetryPolicy());
             });
+    })
+    .ConfigureLogging(logging =>
+    {
+        // Application Insights の既定のフィルター（Warning 以上）を外し、ゲートの判断・実行の Information ログもトレースに残す
+        logging.Services.Configure<LoggerFilterOptions>(options =>
+        {
+            var defaultRule = options.Rules.FirstOrDefault(rule =>
+                rule.ProviderName == "Microsoft.Extensions.Logging.ApplicationInsights.ApplicationInsightsLoggerProvider");
+            if (defaultRule != null)
+            {
+                options.Rules.Remove(defaultRule);
+            }
+        });
+        logging.AddFilter("System.Net.Http", LogLevel.Warning);
+        logging.AddFilter("Microsoft", LogLevel.Warning);
     })
     .Build();
 
