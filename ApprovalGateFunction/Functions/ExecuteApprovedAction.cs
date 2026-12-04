@@ -17,15 +17,18 @@ namespace ApprovalGateFunction.Functions
 
         private readonly ICosmosDbStateManager _stateManager;
         private readonly Dictionary<string, IActionExecutor> _executors;
+        private readonly IGateTracer _tracer;
         private readonly ILogger<ExecuteApprovedAction> _logger;
 
         public ExecuteApprovedAction(
             ICosmosDbStateManager stateManager,
             IEnumerable<IActionExecutor> executors,
+            IGateTracer tracer,
             ILogger<ExecuteApprovedAction> logger)
         {
             _stateManager = stateManager;
             _executors = executors.ToDictionary(e => e.Action, StringComparer.Ordinal);
+            _tracer = tracer;
             _logger = logger;
         }
 
@@ -51,6 +54,16 @@ namespace ApprovalGateFunction.Functions
                 return;
             }
 
+            // ここから先のログと Cosmos DB の操作は、依頼時と同じトレースに記録する
+            using var operation = _tracer.StartLinkedOperation("ExecuteApprovedAction", request);
+            await ExecuteAsync(request, operation, cancellationToken);
+        }
+
+        private async Task ExecuteAsync(ApprovalRequest request, GateOperation? operation, CancellationToken cancellationToken)
+        {
+            _logger.LogInformation("Executing approved request {RequestId} action={Action} agent={AgentId}",
+                request.RequestId, request.Action, request.AgentId);
+
             var rejectReason =
                 DateTime.UtcNow > request.ExpiresAt ? "Approval expired before execution"
                 : OperationParams.ComputeHash(request.Action, request.OperationParams) != request.ParamsHash
@@ -61,7 +74,7 @@ namespace ApprovalGateFunction.Functions
             if (rejectReason != null)
             {
                 Finalize(request, "ExecutionFailed", new Dictionary<string, object> { ["error"] = rejectReason });
-                await SaveFinalAsync(request);
+                await SaveFinalAsync(request, operation);
                 return;
             }
 
@@ -71,6 +84,7 @@ namespace ApprovalGateFunction.Functions
             if (!await _stateManager.TryReplaceApprovalRequestAsync(request))
             {
                 _logger.LogWarning("Execution skipped: request {RequestId} was updated concurrently", request.RequestId);
+                operation?.Complete("SkippedConcurrent", success: true);
                 return;
             }
 
@@ -85,7 +99,7 @@ namespace ApprovalGateFunction.Functions
                 Finalize(request, "ExecutionFailed", new Dictionary<string, object> { ["error"] = ex.Message });
             }
 
-            await SaveFinalAsync(request);
+            await SaveFinalAsync(request, operation);
         }
 
         private static void Finalize(ApprovalRequest request, string status, Dictionary<string, object> result)
@@ -102,16 +116,18 @@ namespace ApprovalGateFunction.Functions
             });
         }
 
-        private async Task SaveFinalAsync(ApprovalRequest request)
+        private async Task SaveFinalAsync(ApprovalRequest request, GateOperation? operation)
         {
             if (!await _stateManager.TryReplaceApprovalRequestAsync(request))
             {
                 _logger.LogError("Failed to record final status {Status} for request {RequestId} (concurrent update)",
                     request.Status, request.RequestId);
+                operation?.Complete($"{request.Status}NotRecorded", success: false);
             }
             else
             {
                 _logger.LogInformation("Request {RequestId} finished with {Status}", request.RequestId, request.Status);
+                operation?.Complete(request.Status, success: request.Status == "Executed");
             }
         }
     }

@@ -48,6 +48,9 @@ var host = new HostBuilder()
         services.AddSingleton<IActionExecutor, InfoReadExecutor>();
         services.AddSingleton<IActionExecutor, DataDeleteExecutor>();
 
+        // 承認依頼のトレースを後続処理（承認結果の記録・代理実行）へ引き継ぐ
+        services.AddSingleton<IGateTracer, GateTracer>();
+
         // Risk Assessment Engine
         services.AddSingleton<IRiskAssessmentEngine, RiskAssessmentEngine>();
 

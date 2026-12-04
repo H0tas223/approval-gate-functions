@@ -19,12 +19,14 @@ namespace ApprovalGateFunction.Functions
 
         private readonly ICosmosDbStateManager _stateManager;
         private readonly IExecutionQueue _executionQueue;
+        private readonly IGateTracer _tracer;
         private readonly ILogger<ApprovalDecisionTrigger> _logger;
 
-        public ApprovalDecisionTrigger(ICosmosDbStateManager stateManager, IExecutionQueue executionQueue, ILogger<ApprovalDecisionTrigger> logger)
+        public ApprovalDecisionTrigger(ICosmosDbStateManager stateManager, IExecutionQueue executionQueue, IGateTracer tracer, ILogger<ApprovalDecisionTrigger> logger)
         {
             _stateManager = stateManager;
             _executionQueue = executionQueue;
+            _tracer = tracer;
             _logger = logger;
         }
 
@@ -47,9 +49,13 @@ namespace ApprovalGateFunction.Functions
                 return await JsonAsync(req, HttpStatusCode.NotFound, new { error = $"Request not found: {dto.RequestId}" });
             }
 
+            // 承認結果の記録と実行キューへの投入は、依頼時と同じトレースに記録する
+            using var operation = _tracer.StartLinkedOperation("ApprovalDecision", request);
+
             // 確定済みの要求は上書きしない（二重応答・期限切れ後の応答を防止）
             if (!string.Equals(request.Status, "Pending", StringComparison.OrdinalIgnoreCase))
             {
+                operation?.Complete("AlreadyFinalized", success: false);
                 return await JsonAsync(req, HttpStatusCode.Conflict,
                     new { error = $"Request already finalized: {request.Status}", requestId = request.RequestId });
             }
@@ -69,6 +75,7 @@ namespace ApprovalGateFunction.Functions
             // 同時に別の応答（期限切れ等）が確定していた場合は上書きしない
             if (!await _stateManager.TryReplaceApprovalRequestAsync(request))
             {
+                operation?.Complete("ConcurrentUpdate", success: false);
                 return await JsonAsync(req, HttpStatusCode.Conflict,
                     new { error = "Request was updated concurrently", requestId = request.RequestId });
             }
@@ -80,6 +87,7 @@ namespace ApprovalGateFunction.Functions
             {
                 await _executionQueue.EnqueueAsync(request.RequestId, request.AgentId);
             }
+            operation?.Complete(decision, success: true);
 
             return await JsonAsync(req, HttpStatusCode.OK,
                 new { requestId = request.RequestId, status = request.Status, approver = request.ApproverEmail });
