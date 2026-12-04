@@ -29,6 +29,13 @@ namespace ApprovalGateFunction.Models
 
         public Dictionary<string, object>? ExecutionResult { get; set; }
 
+        // トレースとの突き合わせ用（APIM が付与するヘッダー）
+        public string? CorrelationId { get; set; }  // X-Correlation-ID（APIM の要求 ID）
+
+        public string? ApimSubscriptionName { get; set; }  // X-Apim-Subscription-Name
+
+        public string? TraceParent { get; set; }  // W3C traceparent（呼び出し元が送った場合）
+
         // 楽観的同時実行制御用（Cosmos の応答ヘッダーから設定。ドキュメントには保存しない）
         [Newtonsoft.Json.JsonIgnore]
         public string? ETag { get; set; }

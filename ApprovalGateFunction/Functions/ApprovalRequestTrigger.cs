@@ -79,6 +79,9 @@ namespace ApprovalGateFunction.Functions
                     Action = requestBody.Action,
                     RiskLevel = assessment.RiskLevel,
                     ParamsHash = OperationParams.ComputeHash(requestBody.Action, operationParams),
+                    CorrelationId = Header(req, "X-Correlation-ID"),
+                    ApimSubscriptionName = Header(req, "X-Apim-Subscription-Name"),
+                    TraceParent = Header(req, "traceparent"),
                     OperationParams = operationParams,
                     Status = assessment.RequiresApproval ? "Pending" : "Approved",
                     CreatedAt = DateTime.UtcNow,
@@ -97,7 +100,10 @@ namespace ApprovalGateFunction.Functions
 
                 // Cosmos DB に保存
                 await _stateManager.SaveApprovalRequestAsync(approvalRequest);
-                _logger.LogInformation($"Approval request saved: {approvalRequest.RequestId}");
+                _logger.LogInformation(
+                    "Approval request saved: {RequestId} agent={AgentId} action={Action} risk={RiskLevel} correlationId={CorrelationId} traceparent={TraceParent}",
+                    approvalRequest.RequestId, approvalRequest.AgentId, approvalRequest.Action, approvalRequest.RiskLevel,
+                    approvalRequest.CorrelationId, approvalRequest.TraceParent);
 
                 // 承認が必要 → Logic Apps（Teams 承認）、不要（Low）→ そのまま実行キューへ
                 if (assessment.RequiresApproval)
@@ -122,7 +128,8 @@ namespace ApprovalGateFunction.Functions
                     message = assessment.RequiresApproval 
                         ? "Request pending approval. The gate will execute the operation after approval."
                         : "Request approved automatically and queued for execution.",
-                    statusPath = $"/approval/status/{approvalRequest.RequestId}?agentId={Uri.EscapeDataString(approvalRequest.AgentId)}"
+                    statusPath = $"/approval/status/{approvalRequest.RequestId}?agentId={Uri.EscapeDataString(approvalRequest.AgentId)}",
+                    correlationId = approvalRequest.CorrelationId
                 }, HttpStatusCode.Accepted);
 
                 return response;
@@ -133,6 +140,9 @@ namespace ApprovalGateFunction.Functions
                 return await ErrorAsync(req, HttpStatusCode.InternalServerError, ex.Message);
             }
         }
+
+        private static string? Header(HttpRequestData req, string name) =>
+            req.Headers.TryGetValues(name, out var values) ? values.FirstOrDefault() : null;
 
         private static async Task<HttpResponseData> ErrorAsync(HttpRequestData req, HttpStatusCode status, string message)
         {

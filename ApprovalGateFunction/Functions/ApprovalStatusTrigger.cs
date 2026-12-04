@@ -47,6 +47,7 @@ namespace ApprovalGateFunction.Functions
                 approvedAt = request.ApprovedAt,
                 executedAt = request.ExecutedAt,
                 executionResult = request.ExecutionResult,
+                correlationId = request.CorrelationId,
                 auditLog = request.AuditLog
             }, HttpStatusCode.OK);
             return response;
