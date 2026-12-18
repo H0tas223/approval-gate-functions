@@ -19,8 +19,8 @@ info:
   description: AI Agent Approval Gate - request submission, approval, and gated execution
 
 servers:
-  - url: https://apim-approval-gate-dev.azure-api.net/approval
-    description: Azure API Management (dev)
+  - url: https://apim-approval-gate-pv-dev.azure-api.net/approval
+    description: Azure API Management (dev、VNet 内部モード。VNet 内からだけ届く)
 
 paths:
   /request:

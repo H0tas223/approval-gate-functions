@@ -7,7 +7,7 @@
   },
   "servers": [
     {
-      "url": "https://apim-approval-gate-dev.azure-api.net/approval"
+      "url": "https://apim-approval-gate-pv-dev.azure-api.net/approval"
     }
   ],
   "security": [
