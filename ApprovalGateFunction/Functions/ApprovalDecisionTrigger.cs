@@ -96,7 +96,8 @@ namespace ApprovalGateFunction.Functions
         private static async Task<HttpResponseData> JsonAsync(HttpRequestData req, HttpStatusCode status, object body)
         {
             var response = req.CreateResponse();
-            await response.WriteAsJsonAsync(body, status);
+            await response.WriteAsJsonAsync(body);
+            response.StatusCode = status;
             return response;
         }
     }

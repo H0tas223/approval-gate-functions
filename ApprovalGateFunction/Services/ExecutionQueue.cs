@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Azure.Identity;
 using Azure.Storage.Queues;
 
 namespace ApprovalGateFunction.Services
@@ -15,13 +16,40 @@ namespace ApprovalGateFunction.Services
     {
         public const string QueueName = "approval-execution";
 
+        // Functions のキュートリガーは既定で Base64 エンコードを想定
+        private static readonly QueueClientOptions Options = new() { MessageEncoding = QueueMessageEncoding.Base64 };
+
         private readonly QueueClient _queue;
 
-        public ExecutionQueue(string storageConnectionString)
+        private ExecutionQueue(QueueClient queue)
         {
-            // Functions のキュートリガーは既定で Base64 エンコードを想定
-            _queue = new QueueClient(storageConnectionString, QueueName,
-                new QueueClientOptions { MessageEncoding = QueueMessageEncoding.Base64 });
+            _queue = queue;
+        }
+
+        /// <summary>
+        /// キュー トリガーと同じ接続設定（AzureWebJobsStorage）から作る。
+        /// Azure（共有キー無効）: AzureWebJobsStorage__queueServiceUri または __accountName ＋ マネージド ID
+        /// ローカル: AzureWebJobsStorage の接続文字列（例: UseDevelopmentStorage=true）
+        /// </summary>
+        public static ExecutionQueue FromEnvironment()
+        {
+            var connectionString = Environment.GetEnvironmentVariable("AzureWebJobsStorage");
+            if (!string.IsNullOrEmpty(connectionString))
+            {
+                return new ExecutionQueue(new QueueClient(connectionString, QueueName, Options));
+            }
+
+            var serviceUri = Environment.GetEnvironmentVariable("AzureWebJobsStorage__queueServiceUri");
+            if (string.IsNullOrEmpty(serviceUri))
+            {
+                var accountName = Environment.GetEnvironmentVariable("AzureWebJobsStorage__accountName")
+                    ?? throw new InvalidOperationException(
+                        "AzureWebJobsStorage, AzureWebJobsStorage__queueServiceUri or AzureWebJobsStorage__accountName must be set.");
+                serviceUri = $"https://{accountName}.queue.core.windows.net";
+            }
+
+            var queueUri = new Uri($"{serviceUri.TrimEnd('/')}/{QueueName}");
+            return new ExecutionQueue(new QueueClient(queueUri, new DefaultAzureCredential(), Options));
         }
 
         public async Task EnqueueAsync(string requestId, string agentId)

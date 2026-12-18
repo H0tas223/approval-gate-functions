@@ -1,0 +1,64 @@
+# 承認ゲート（Functions、Flex Consumption・.NET 10）のビルドと配置
+# - build: GitHub ホストのランナーでビルドし、パッケージを成果物にする
+# - deploy: Function App はプライベート エンドポイントだけで受け付けるため、VNet 内のセルフホスト ランナー（作業用 VM）で配置する
+#   認証は作業用 VM のマネージド ID（Website Contributor。infra の modules/rbac.bicep）。発行プロファイル（基本認証）は使わない
+# - push での配置は、リポジトリ変数 DEPLOY_ENABLED を 'true' にしてから有効になる（環境がない間はビルドだけ）
+name: build-deploy
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PROJECT_PATH: ApprovalGateFunction
+  DOTNET_VERSION: '10.0.x'
+  RESOURCE_GROUP: RG-NTT_AI_READY-dev-001
+  FUNCTION_APP: func-approval-gate-dev
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Publish
+        run: dotnet publish ./${{ env.PROJECT_PATH }} --configuration Release --output ./output
+
+      - name: Package
+        run: cd output && zip -r ../functionapp.zip .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: functionapp
+          path: functionapp.zip
+          retention-days: 7
+
+  deploy:
+    needs: build
+    if: github.event_name == 'workflow_dispatch' || vars.DEPLOY_ENABLED == 'true'
+    runs-on: [self-hosted, approval-gate-vnet]
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: functionapp
+
+      - name: Azure login (managed identity)
+        shell: powershell
+        run: |
+          az login --identity --output none
+          if ($LASTEXITCODE -ne 0) { throw 'az login --identity failed' }
+
+      - name: Deploy to Flex Consumption
+        shell: powershell
+        run: |
+          az functionapp deployment source config-zip -g $env:RESOURCE_GROUP -n $env:FUNCTION_APP --src functionapp.zip --output none
+          if ($LASTEXITCODE -ne 0) { throw 'deploy failed' }
+          az functionapp function list -g $env:RESOURCE_GROUP -n $env:FUNCTION_APP --query "[].name" -o tsv

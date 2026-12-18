@@ -8,7 +8,7 @@
 
 ```
 ApprovalGateFunction/
-├── ApprovalGateFunction.csproj         # .NET 8プロジェクト定義
+├── ApprovalGateFunction.csproj         # .NET 10 プロジェクト定義
 ├── Program.cs                          # DI & Configuration
 ├── host.json                           # Functions ランタイム設定
 ├── local.settings.json                 # ローカル環境設定
@@ -26,7 +26,7 @@ ApprovalGateFunction/
 
 ## 技術スタック
 
-- **Runtime:** .NET 8 Isolated Worker Model
+- **Runtime:** .NET 10 Isolated Worker Model（Flex Consumption）
 - **Database:** Azure Cosmos DB (SQL API)
 - **State Management:** Key Vault (Secrets)
 - **Workflow:** Azure Logic Apps
@@ -37,7 +37,7 @@ ApprovalGateFunction/
 
 ### 前提条件
 
-- .NET 8 SDK
+- .NET 10 SDK
 - Azure Functions Core Tools (v4.x)
 - Azure CLI
 - Visual Studio Code or Visual Studio 2022
@@ -45,7 +45,7 @@ ApprovalGateFunction/
 ### インストール手順
 
 ```bash
-# 1. .NET 8 SDK インストール確認
+# 1. .NET 10 SDK インストール確認
 dotnet --version
 
 # 2. Azure Functions Core Tools インストール
@@ -80,14 +80,15 @@ func start
 
 ### Azure App Settings（本番）
 
-```bash
-az functionapp config appsettings set \
-  --name func-approval-dev-japaneast \
-  --resource-group rg-approval-gate-dev \
-  --settings \
-    COSMOSDB_CONNECTION_STRING=@cosmosdb-connection-string \
-    LOGIC_APPS_CALLBACK_URL=@logic-apps-url
-```
+設定は infra リポジトリ（`modules/functions.bicep`）で管理する。手で変更しない。
+
+| 設定 | 値 |
+|---|---|
+| `AzureWebJobsStorage__accountName` | ホスト用ストレージ名（共有キー無効。マネージド ID で接続。キュー トリガーと実行キューも同じ） |
+| `COSMOSDB_ENDPOINT` | Cosmos DB（サーバーレス、プライベート エンドポイント）。マネージド ID で接続 |
+| `LOGIC_APPS_CALLBACK_URL` | Key Vault 参照（`logicapp-approval-callback-url`）。infra の `deploy-logicapp` ワークフローが書き込む |
+| `EXECUTOR_ALLOWED_CONTAINERS` | 代理実行の対象にできるコンテナー |
+| `APPLICATIONINSIGHTS_CONNECTION_STRING` | Application Insights（AMPLS 経由） |
 
 ## API 仕様
 
@@ -201,25 +202,13 @@ func logs stream
 
 ## 本番デプロイメント
 
-### 1. コードをパッケージ
+Function App（Flex Consumption）はプライベート エンドポイントだけで受け付けるため、手元の PC からは配置できない。
+GitHub Actions の `build-deploy`（`.github/workflows/build-deploy.yml`）で配置する。
 
-```bash
-dotnet publish -c Release -o ./publish
-```
+1. build ジョブ（GitHub ホストのランナー）が `dotnet publish` してパッケージを作る
+2. deploy ジョブ（VNet 内のセルフホスト ランナー、作業用 VM のマネージド ID）が `az functionapp deployment source config-zip` で配置する
 
-### 2. Functions にデプロイ
-
-```bash
-func azure functionapp publish func-approval-dev-japaneast --build remote
-```
-
-### 3. 設定を確認
-
-```bash
-az functionapp config appsettings list \
-  --name func-approval-dev-japaneast \
-  --resource-group rg-approval-gate-dev
-```
+push での自動配置は、リポジトリ変数 `DEPLOY_ENABLED` を `true` にすると有効になる。環境がない間はビルドだけ動く。手動配置は Actions から `build-deploy` を実行する。
 
 ## トラブルシューティング
 

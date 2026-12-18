@@ -25,14 +25,16 @@ namespace ApprovalGateFunction.Functions
 
             if (string.IsNullOrEmpty(agentId))
             {
-                await response.WriteAsJsonAsync(new { error = "agentId query parameter is required" }, HttpStatusCode.BadRequest);
+                await response.WriteAsJsonAsync(new { error = "agentId query parameter is required" });
+                response.StatusCode = HttpStatusCode.BadRequest;
                 return response;
             }
 
             var request = await _stateManager.GetApprovalRequestAsync(requestId, agentId);
             if (request == null)
             {
-                await response.WriteAsJsonAsync(new { error = $"Request not found: {requestId}" }, HttpStatusCode.NotFound);
+                await response.WriteAsJsonAsync(new { error = $"Request not found: {requestId}" });
+                response.StatusCode = HttpStatusCode.NotFound;
                 return response;
             }
 
@@ -49,7 +51,8 @@ namespace ApprovalGateFunction.Functions
                 executionResult = request.ExecutionResult,
                 correlationId = request.CorrelationId,
                 auditLog = request.AuditLog
-            }, HttpStatusCode.OK);
+            });
+            response.StatusCode = HttpStatusCode.OK;
             return response;
         }
     }

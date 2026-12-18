@@ -38,9 +38,7 @@ var host = new HostBuilder()
             new CosmosDbStateManager(provider.GetRequiredService<CosmosClient>(), databaseId: "ApprovalGateDB", containerId: "ApprovalRequests"));
 
         // 実行制御: 実行キューと操作ごとの実行処理（登録された action だけを受け付ける）
-        services.AddSingleton<IExecutionQueue>(_ =>
-            new ExecutionQueue(Environment.GetEnvironmentVariable("AzureWebJobsStorage")
-                ?? throw new InvalidOperationException("AzureWebJobsStorage must be set.")));
+        services.AddSingleton<IExecutionQueue>(_ => ExecutionQueue.FromEnvironment());
         services.AddSingleton(provider =>
             new TargetDataContainers(
                 provider.GetRequiredService<CosmosClient>(),

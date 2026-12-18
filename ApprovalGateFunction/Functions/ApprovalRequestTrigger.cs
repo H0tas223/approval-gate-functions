@@ -130,7 +130,9 @@ namespace ApprovalGateFunction.Functions
                         : "Request approved automatically and queued for execution.",
                     statusPath = $"/approval/status/{approvalRequest.RequestId}?agentId={Uri.EscapeDataString(approvalRequest.AgentId)}",
                     correlationId = approvalRequest.CorrelationId
-                }, HttpStatusCode.Accepted);
+                });
+                // Worker 2.x の WriteAsJsonAsync は状態コードを引数に取らないため、書き込み後に設定する
+                response.StatusCode = HttpStatusCode.Accepted;
 
                 return response;
             }
@@ -147,7 +149,8 @@ namespace ApprovalGateFunction.Functions
         private static async Task<HttpResponseData> ErrorAsync(HttpRequestData req, HttpStatusCode status, string message)
         {
             var response = req.CreateResponse();
-            await response.WriteAsJsonAsync(new { error = message }, status);
+            await response.WriteAsJsonAsync(new { error = message });
+            response.StatusCode = status;
             return response;
         }
 
