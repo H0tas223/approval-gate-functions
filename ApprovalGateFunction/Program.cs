@@ -24,7 +24,9 @@ var host = new HostBuilder()
             var connectionString = Environment.GetEnvironmentVariable("COSMOSDB_CONNECTION_STRING");
             var options = new CosmosClientOptions
             {
-                SerializerOptions = new CosmosSerializationOptions { PropertyNamingPolicy = CosmosPropertyNamingPolicy.CamelCase }
+                SerializerOptions = new CosmosSerializationOptions { PropertyNamingPolicy = CosmosPropertyNamingPolicy.CamelCase },
+                // プライベート エンドポイント経由では Direct モードが 443 以外のポートを使い、NSG（443 のみ許可）で止まるため Gateway モードにする
+                ConnectionMode = ConnectionMode.Gateway
             };
             return !string.IsNullOrEmpty(connectionString)
                 ? new CosmosClient(connectionString, options)
